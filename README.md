@@ -78,6 +78,16 @@ preview looks right.
 2. Drive `imageMediaMetadata.time`
 3. Drive `createdTime`
 
+## Re-running / incremental sync
+
+`organize_takeout.py` keeps a manifest (`.organizer_manifest.json` in the
+destination) of every file it has organized. With `skip_processed: true`
+(default) a re-run only picks up files it hasn't seen before — point it at the
+same growing source folder (camera dump, iCloud sync, ...) and run it whenever
+you like. The dedup key is `name|size|mtime` metadata, so online-only
+cloud placeholder files are never downloaded just for the check. Delete the
+manifest to re-process everything.
+
 ## Notes
 
 - **HEIC/HEIF** (iPhone) support via `pillow-heif` — installed by

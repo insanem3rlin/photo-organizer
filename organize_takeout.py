@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -45,6 +46,7 @@ _local = _cfg.get("local") or {}
 SOURCE_DIR     = _local.get("source_dir") or ""
 DEST_DIR       = _local.get("dest_dir") or ""
 MOVE_FILES     = bool(_local.get("move_files", False))
+SKIP_PROCESSED = bool(_local.get("skip_processed", True))
 DRY_RUN        = bool(_cfg.get("dry_run", True))
 INCLUDE_VIDEOS = bool(_cfg.get("include_videos", True))
 VERBOSITY      = int(_cfg.get("verbosity", 1))
@@ -60,6 +62,11 @@ MONTH_NAMES = {
     5: "05-May",     6: "06-June",     7: "07-July",   8: "08-August",
     9: "09-September", 10: "10-October", 11: "11-November", 12: "12-December"
 }
+
+
+# Windows consoles often default to a legacy codepage that can't print emoji
+if sys.platform == "win32":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 def log(level, msg=""):
@@ -216,6 +223,36 @@ def get_or_create_dir(path: Path) -> Path:
         path.mkdir(parents=True, exist_ok=True)
     return path
 
+# ── Dedup manifest ────────────────────────────────────────────────────────────
+# Remembers which source files were already organized so re-runs skip them.
+# Keyed by name|size|mtime — metadata only, so cloud-placeholder files
+# (iCloud / Google Drive "online-only") are never downloaded just to check.
+
+MANIFEST_NAME = ".organizer_manifest.json"
+
+
+def file_key(path: Path) -> str:
+    st = path.stat()
+    return f"{path.name}|{st.st_size}|{int(st.st_mtime)}"
+
+
+def load_manifest(dest: Path) -> set:
+    path = dest / MANIFEST_NAME
+    if path.exists():
+        try:
+            return set(json.loads(path.read_text(encoding="utf-8")).get("keys", []))
+        except Exception as e:
+            log(0, f"⚠️  Could not read {MANIFEST_NAME} ({e}) — treating all files as new")
+    return set()
+
+
+def save_manifest(dest: Path, keys: set):
+    try:
+        (dest / MANIFEST_NAME).write_text(
+            json.dumps({"version": 1, "keys": sorted(keys)}), encoding="utf-8")
+    except Exception as e:
+        log(0, f"⚠️  Could not save {MANIFEST_NAME}: {e}")
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 SKIP_EXTENSIONS = {".json"}  # sidecar files — expected, don't log
@@ -259,10 +296,21 @@ def main():
     if not files:
         return
 
+    seen = load_manifest(dest) if SKIP_PROCESSED else set()
+    if seen:
+        log(1, f"Manifest: {len(seen)} file(s) already organized\n")
+
     counters = defaultdict(int)
-    processed = errors = 0
+    processed = errors = skipped = 0
 
     for media_path in files:
+        if SKIP_PROCESSED:
+            key = file_key(media_path)
+            if key in seen:
+                skipped += 1
+                log(2, f"⏭  {media_path.name} — already organized, skipping")
+                continue
+
         name     = media_path.name
         is_video = media_path.suffix.lower() in VIDEO_EXTENSIONS
 
@@ -322,9 +370,17 @@ def main():
                 continue
 
         processed += 1
+        if SKIP_PROCESSED and not DRY_RUN:
+            seen.add(key)
+            if processed % 200 == 0:
+                save_manifest(dest, seen)
+
+    if SKIP_PROCESSED and not DRY_RUN and processed:
+        save_manifest(dest, seen)
 
     log(0, "=" * 50)
-    log(0, f"✅  Done!  Moved: {processed}  |  Errors: {errors}")
+    verb = "Moved" if MOVE_FILES else "Copied"
+    log(0, f"✅  Done!  {verb}: {processed}  |  Skipped (already organized): {skipped}  |  Errors: {errors}")
     log(0, f"   Destination: {dest}")
     if DRY_RUN:
         log(0, "   (DRY RUN — no files were moved)")

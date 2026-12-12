@@ -26,6 +26,7 @@ Setup:
 import io
 import os
 import re
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -74,6 +75,11 @@ DEST_FOLDER_NAME = _drive.get("dest_folder_name") or "Organized Photos"
 DRY_RUN        = bool(_cfg.get("dry_run", True))
 INCLUDE_VIDEOS = bool(_cfg.get("include_videos", True))
 VERBOSITY      = int(_cfg.get("verbosity", 1))
+
+
+# Windows consoles often default to a legacy codepage that can't print emoji
+if sys.platform == "win32":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 def log(level, msg=""):

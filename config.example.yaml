@@ -30,6 +30,11 @@ local:
   # true = move files (delete from source). false = copy, originals stay.
   move_files: false
 
+  # true = remember organized files in <dest_dir>/.organizer_manifest.json
+  # and skip them on later runs. Dedup key is name+size+mtime (metadata only
+  # — cloud-placeholder files are never downloaded just to check).
+  skip_processed: true
+
 # ── Google Drive organizer (organize_drive_photos.py) ─────────────
 
 drive:
