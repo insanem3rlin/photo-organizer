@@ -305,8 +305,8 @@ def main():
 
     for media_path in files:
         if SKIP_PROCESSED:
-            key = file_key(media_path)
-            if key in seen:
+            manifest_key = file_key(media_path)
+            if manifest_key in seen:
                 skipped += 1
                 log(2, f"⏭  {media_path.name} — already organized, skipping")
                 continue
@@ -371,7 +371,7 @@ def main():
 
         processed += 1
         if SKIP_PROCESSED and not DRY_RUN:
-            seen.add(key)
+            seen.add(manifest_key)
             if processed % 200 == 0:
                 save_manifest(dest, seen)
 
